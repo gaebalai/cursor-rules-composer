@@ -1,0 +1,57 @@
+---
+description: 
+alwaysApply: true
+---
+# Go 코딩 가이드라인
+
+## Go 코딩 규칙
+* **기본 포맷팅 및 정적 분석:** `make lint` 를 실행해 **`goimports` 포맷팅**, **`go vet` 정적 분석**을 반드시 통과해야 한다.
+- CI 환경에서는 **golangci-lint** 가 자동 실행된다.
+- 코드 포맷 불일치나 Lint 에러가 발생하면 PR 은 승인되지 않는다.
+* **네이밍 규칙:**
+    * 패키지명: `lowercase` 또는 `snake_case` (예: `user`, `order_repository`)
+    * 타입명 (struct, interface): `PascalCase`
+    * 변수명: `camelCase` (스코프에 따라 충분히 설명적인 이름 사용)
+    * 함수·메서드명: 공개 함수 `PascalCase`, 비공개 함수/메서드 `camelCase` 동사로 시작할 것
+    * 상수: `PascalCase` 관련 상수는 prefix 로 그룹화(예: `OrderStatePending`, `OrderStateCompleted`)。
+    * 에러 변수: 공개 `ErrXxx` (예: `ErrOrderNotFound`), 내부용 `errXxx`。
+    * 파일명: `snake_case.go` (예: `order_entity.go`, `user_service.go`)
+* **에러 핸들링:**
+    * 에러는 **절대 무시하지 않는다**.
+    * 에러 래핑 시 `fmt.Errorf("%w", err)` 를 사용해 컨텍스트를 추가한다.
+    * Sentinel Error(`ErrXxx`) 또는 custom error 타입을 상황에 맞게 사용한다.
+    * Usecase 계층에서는 `app/usecase/error.go` 내 정의된 에러 타입 사용을 고려한다.
+* **인터페이스 설계 원칙:**
+    * **사용자(Consumer) 쪽에서 정의하는 인터페이스**를 우선한다.
+    * 불필요한 메서드를 넣지 않고 **최소한의 기능만 포함**한다.
+    * 이름은 기능(capability)을 나타내야 한다. (예: `OrderReader`, `PaymentProcessor`)。
+* **Context 사용 규칙:**
+    * 요청 스코프 처리와 cancel 전파를 위해 함수의 첫 번째 인수로 `context.Context` 전달
+    * `context.Value` 직접 호출은 지양하고, **타입 안전한 헬퍼 함수**를 만들어 사용할 것
+* **의존성 주입 (Dependency Injection):** DI 컨테이너 또는 `wire` 사용을 권장, 직접 new() 로 의존성을 생성하는 패턴은 피할 것, 테스트 시 mock 으로 교체할 수 있도록 인터페이스 기반 구조 유지
+* **제로값(Zero Value) 사용 원칙:** struct 필드는 **zero value 자체가 유효한 상태**가 되도록 모델링, nil 포인터는 **정말 nil이 의미를 가진 경우**에만 사용
+* **동시성 (Goroutine / Sync):**
+    * Goroutine 사용 시: 리소스 누수(leak) 방지, 레이스 컨디션 주의
+    * 필요한 경우 `sync.Mutex`, `sync.WaitGroup` 등 신중히 사용
+    * Channel 을 통한 동시성 제어도 적극 활용
+* **주석(Comment):**
+    * 공개 타입/함수/상수/변수에는 **godoc 주석 필수**
+    * 복잡한 로직은 이해를 돕는 설명 주석 추가
+    * TODO 주석에는 **담당자 / 이슈 번호** 포함 권장
+* **테스트 규칙:** [test-rule.mdc](.cursor/rules/testing/test-rule.mdc) 규칙을 따른다. 정상/이상/엣지 케이스를 모두 포함한다. Table-driven test 사용을 기본으로 한다.
+
+## 에러 핸들링 & 로깅 전략
+* 로그 레벨 기준:
+  * Info: 정상 동작의 흐름
+  * Warn: 주의가 필요한 비정상 상황
+  * Error: 기능 장애 수준의 오류
+  * Fatal: 프로세스 종료가 필요한 심각 오류
+
+## 원칙 
+- 사용자에게 출력되는 에러 메시지와 내부 로그 메시지는 **명확하게 분리**한다.
+- 외부 서비스 호출 실패 시:
+  - 에러 래핑 후 원인 정보를 보존
+  - 필요하면 **retry 로직**을 구현한다 (백오프 전략 포함 가능)
+
+이 가이드는 Go 기반 백엔드 개발에서 일관된 품질을 유지하기 위한 기본 규칙이다.  
+Cursor가 코드를 생성하거나 수정할 때도 **항상 이 규칙들을 우선 적용**하도록 한다.

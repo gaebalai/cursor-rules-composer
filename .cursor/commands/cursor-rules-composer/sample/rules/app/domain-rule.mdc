@@ -1,0 +1,73 @@
+---
+description: 도메인 계층 구현에 적용하는 규칙
+globs: app/domain/**/*.go
+alwaysApply: false
+---
+
+# domain 계층을 수정할 때 적용하는 규칙
+
+## 역할
+ - 비즈니스 로직의 중심
+ - 엔티티(Entity)와 값 객체(Value Object) 정의
+ - 리포지토리 인터페이스 정의
+ - 도메인 서비스 구현
+
+## **상세 구조와 네이밍 규칙**
+
+DDD의 전략적 설계(Strategic Design)에 따라,  
+**도메인 경계(집약·Aggregate 단위)** 를 기준으로 패키지를 분리합니다.  
+Entity나 Value Object 등 전술 패턴 단위가 아니라, **비즈니스 도메인 경계**를 우선합니다.
+
+   ```
+   domain/
+    ├── user/                       # 유저 도메인
+    │   ├── user.go                 # User 엔티티 (집약 루트)
+    │   ├── user_id.go              # UserID 값 객체
+    │   ├── email.go                # Email 값 객체
+    │   ├── user_repository.go      # User 리포지토리 인터페이스
+    │   └── user_service.go         # 유저 도메인 서비스 (필요한 경우)
+    ├── order/                      # 주문 도메인
+    │   ├── order.go                # Order 엔티티 (집약 루트)
+    │   ├── order_id.go             # OrderID 값 객체
+    │   ├── order_item.go           # OrderItem 엔티티
+    │   ├── order_repository.go     # Order 리포지토리 인터페이스
+    │   └── order_service.go        # 주문 도메인 서비스 (필요한 경우)
+    ├── product/                    # 상품 도메인
+    │   ├── product.go              # Product 엔티티 (집약 루트)
+    │   ├── product_id.go           # ProductID 값 객체
+    │   └── product_repository.go   # Product 리포지토리 인터페이스
+    └── shared/                     # 여러 도메인에서 공통으로 사용하는 타입 정의
+        └── money.go                # Money 값 객체
+   ```
+
+### 패키지 설계 원칙
+- **도메인 경계를 우선할 것**: Entity/VO/Repository 단위가 아니라, 비즈니스 도메인(user, order, product 등)을 기준으로 패키지를 나눈다.
+- **집약(Aggregate) 단위로 응집할 것**: 하나의 집약과 관련된 Entity, Value Object, Repository, Domain Service는 동일 패키지에 배치한다.
+- **shared/는 최소한으로 유지**: 여러 도메인에서 “정말로” 공통으로 써야 하는 타입만 둔다. (불필요한 공통화/추상화는 지양한다.)
+   
+## **구현 포인트**
+ - 도메인 주도 설계(Domain-Driven Design)의 원칙에 따라, 비즈니스 규칙은 도메인 계층에 집중시킨다.
+ - 엔티티(Entity)는 상태(state)와 행동(behavior)을 함께 가지며, 비즈니스 규칙을 구현한다.
+ - 값 객체(Value Object)는 불변(immutable) 이어야 하며, 동등성(equality) 기준으로 비교한다.
+ - 도메인 서비스(Domain Service)는 특정 엔티티에 속하지 않는 도메인 로직을 구현하는 곳이다.
+ - 리포지토리 인터페이스(Repository Interface)는 데이터의 영속화(persistence)와 조회를 추상화한다.
+ - 집약 내부의 엔티티에는 반드시 집약 루트(Aggregate Root)를 통해서만 접근한다.
+
+## 테스트 규칙
+
+- domain 계층의 파일을 수정하거나, 메서드·함수를 새로 추가한 경우 반드시 같은 작업(같은 PR/커밋) 안에서 테스트 코드도 함께 작성한다.
+  - 신규 추가의 경우
+    - 해당 기능을 검증하는 새 테스트를 추가해야 한다.
+    - 테스트 파일이 아직 없다면, Go 관례에 따라 수정 중인 파일과 같은 폴더에 _test.go 파일을 새로 만들고 그 안에 테스트를 작성한다.
+  - 기존 코드 수정의 경우
+    - 관련 테스트가 이미 있다면, 테스트도 함께 수정한다.
+    - 관련 테스트가 없다면, “신규 추가”와 동일하게 새 테스트를 생성한다.
+- 테스트 작성 규칙
+  - 테이블 주도 테스트(Table-Driven Test) 형식으로 작성할 것
+  - 정상 케이스, 오류/예외 케이스, 엣지 케이스를 포함해 가능한 한 포괄적으로 시나리오를 커버할 것
+
+## 구현 예시
+- entity(집약 루트): [user.go](../../../app/domain/user/user.go) 
+- value_object: [user_id.go](../../../app/domain/user/user_id.go) 
+- repository: [user_repository.go](../../../app/domain/user/user_repository.go) 
+- domain_service: [order_service.go](../../../app/domain/order/order_service.go)

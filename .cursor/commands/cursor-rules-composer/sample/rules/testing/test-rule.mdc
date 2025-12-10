@@ -1,0 +1,177 @@
+---
+description: test 파일을 수정할 때 적용되는 규칙
+globs: *_test.go
+alwaysApply: false
+---
+# 테스트 규칙
+
+## 1. 테스트 파일의 위치 및 네이밍 규칙
+
+### 파일 배치
+- 테스트 파일은 **반드시 해당 구현 파일과 동일한 디렉터리**에 위치해야 한다.
+
+### 파일명 규칙
+- 파일명은 반드시 `{구현파일명}_test.go`
+  - 예: `order_service.go` → `order_service_test.go`
+
+## 2. 테스트 함수 네이밍 규칙
+
+### 기본 규칙
+- 테스트 함수는 **반드시 `Test` 로 시작**해야 한다.
+
+### 구조체 메서드 테스트
+- Test_{StructName}_{MethodName}
+  - 예: `Test_orderService_CreateOrder`
+
+### 패키지 함수 테스트
+- Test{FunctionName}
+  - 예: `TestNewOrderState`
+
+### 서브테스트 네이밍
+- `t.Run()` 의 서브테스트 이름은 **한국어로 명확하게 설명**할 것  
+  - `"정상: 주문 생성 성공"`  
+  - `"오류: 재고 부족"`
+
+## 3. 테스트 구조 (Table-Driven Test 권장)
+
+### 기본 구성 요소
+- 테스트 케이스는 구조체 슬라이스로 정의
+- 각 테스트 케이스는 다음 필드를 포함해야 한다:
+  - `name` — 테스트 설명
+  - `args` — 입력값
+  - `want*` — 기대 출력값
+  - `wantErr` — 에러 기대 여부
+
+### 예제
+```go
+func TestOrderService_CreateOrder(t *testing.T) {
+    type fields struct {
+        orderRepo repository.OrderRepository
+        itemRepo  repository.ItemRepository
+    }
+    type args struct {
+        ctx context.Context
+        req *usecase.CreateOrderRequest
+    }
+
+    tests := []struct {
+        name    string
+        fields  fields
+        args    args
+        want    *usecase.CreateOrderResponse
+        wantErr bool
+    }{
+        {
+            name: "정상: 주문 생성 성공",
+            fields: fields{
+                // gomock EXPECT 설정
+            },
+            args: args{
+                ctx: context.Background(),
+                req: &usecase.CreateOrderRequest{ /* ... */ },
+            },
+            want:    &usecase.CreateOrderResponse{ /* ... */ },
+            wantErr: false,
+        },
+        // 추가 테스트 케이스...
+    }
+
+    for _, tt := range tests {
+        t.Run(tt.name, func(t *testing.T) {
+            ctrl := gomock.NewController(t)
+            defer ctrl.Finish()
+
+            mockOrderRepo := mock_repository.NewMockOrderRepository(ctrl)
+            // mockOrderRepo.EXPECT()...
+
+            s := &OrderService{
+                orderRepo: mockOrderRepo,
+            }
+
+            got, err := s.CreateOrder(tt.args.ctx, tt.args.req)
+
+            if (err != nil) != tt.wantErr {
+                t.Errorf("CreateOrder() error = %v, wantErr %v", err, tt.wantErr)
+                return
+            }
+
+            if diff := cmp.Diff(tt.want, got, cmpopts.IgnoreUnexported()); diff != "" {
+                t.Errorf("CreateOrder() mismatch (-want +got):\n%s", diff)
+            }
+        })
+    }
+}
+```
+
+## 4. 모킹(Mock) 사용 규칙
+
+### 모킹 도구
+- gomock (go.uber.org/mock/gomock) 를 사용한다.
+
+### 기본 규칙
+- 모크 파일은 /gen/mock/ 아래에서 자동 생성한다.
+- 테스트에서는:
+```
+ctrl := gomock.NewController(t)
+defer ctrl.Finish()
+```
+- EXPECT() 로 모킹 동작을 명확히 정의한다.
+
+## 5. 어서션 규칙
+
+### 기본 검증 방식
+- 표준 `if` + `t.Errorf()` / `t.Fatalf()` 사용
+
+### 복잡한 구조체 비교
+- `github.com/google/go-cmp/cmp` 사용 권장:
+  - `cmp.Diff(want, got)`
+  - `mpopts.IgnoreUnexported()`
+
+### 에러 비교
+- `errors.Is(err, target)`
+- `errors.As(err, &target)`
+
+## 6. 테스트 커버리지
+- `go test -cover ./...` 로 확인 가능
+- CI에서도 커버리지 보고서를 출력
+- 목표:
+  - 도메인 계층, 유스케이스 계층은 높은 커버리지 유지
+  - 단순 getter/setter 는 제외 가능
+- 정상/이상/엣지 케이스 모두 포함할 것
+
+## 7. 레이어별 테스트 전략
+
+### (1) 도메인 계층 (`app/domain/`)
+- 규칙 기반 로직, 값 객체, 엔티티 테스트
+- 외부 의존성 없음 → 모킹 불필요
+- 경계값, 불변 조건, 비즈니스 규칙 검증
+
+### (2) 유스케이스 계층 (`app/usecase/`)
+- 의존성(mock) 사용 필수
+- 입력/출력 DTO 변환 테스트
+- 트랜잭션 실패/성공 케이스 모두 포함
+
+### (3) 인프라스트럭처 계층 (`app/infrastructure/`)
+- DB 테스트는 가능하면 `testcontainers-go` 활용
+- 외부 API는 httptest.NewServer 로 Mock 서버 생성 후 테스트
+
+### (4) 프레젠테이션 계층 (`app/presentation/`)
+- gRPC/HTTP 컨트롤러 테스트
+- Request 변환, Validation, Usecase 호출, 응답 변환 검증
+- HTTP는 `net/http/httptest` 로 시뮬레이션
+
+## 8. 통합 테스트 (`integration_test/`)
+- 실제 사용 시나리오 기반 테스트
+- 데이터 준비는 fixture 디렉터리를 사용
+- 실행: `go test ./integration_test/...`
+
+## 9. 테스트 데이터 관리
+- 단위 테스트 → 코드 내 또는 헬퍼로 정의
+- 통합 테스트 → fixture 디렉터리 활용
+- 최소한의 데이터만 유지하여 테스트 명확성 확보
+- 시간 의존 로직은 Clock 인터페이스로 대체
+
+## 10. CI/CD 테스트 정책
+- GitHub Actions에서 전체 테스트 + lint + 커버리지 수행
+- PR 병합 전 모든 테스트가 성공해야 함
+- 테스트 실패는 즉시 수정해야 함

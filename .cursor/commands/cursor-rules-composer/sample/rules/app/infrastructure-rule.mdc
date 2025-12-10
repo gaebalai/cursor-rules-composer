@@ -1,0 +1,39 @@
+---
+description: infrastructure 계층(리포지토리 구현 및 외부 서비스 연동)에 적용하는 규칙
+globs: app/infrastructure/**/*.go
+alwaysApply: false
+---
+
+# infrastructure 계층을 수정할 때 적용하는 규칙
+
+## 역할
+ - 리포지토리 구현
+   - 데이터베이스 접근 구현
+   - 외부 API 클라이언트 구현
+
+## **상세 구조와 네이밍 규칙**
+ ```
+ infrastructure/
+  ├── repository/                 # 리포지토리 구현
+  │   ├── user_repository.go      # User 리포지토리 구현
+  │   └── order_repository.go     # Order 리포지토리 구현
+  ├── external/                   # 외부 서비스 클라이언트
+  │   ├── payment_client.go       # 결제 서비스 클라이언트
+  │   └── notification_client.go  # 알림 서비스 클라이언트
+  └── grpc/                       # gRPC 관련 구현
+ ```
+ 
+## **구현 포인트**
+ - 리포지토리는 도메인 계층에서 정의된 인터페이스를 반드시 구현해야 한다.
+ - 데이터베이스 접근에 대한 구체적인 구현은 이 계층에 완전히 캡슐화한다.
+  - 도메인 계층에서 SQL, ORM 상세, 커넥션 관리 등의 구현 디테일이 새어 나오지 않도록 할 것.
+ - 외부 서비스와의 연동(REST, gRPC, 메시지 큐 등)도 이 계층에서 구현한다.
+ - 에러 핸들링과 재시도(retry) 로직을 적절히 설계·구현한다.
+  - 네트워크에러, 타임아웃, 서킷 브레이커 등 인프라 특유의 이슈를 고려할 것.
+ - 성능을 고려해 쿼리 최적화를 수행한다.
+  - N+1 쿼리 방지, 적절한 인덱스 사용, 페이지네이션 등
+  - 트랜잭션 범위는 최소화하고, 필요 시 도메인 서비스와 설계 상의할 것.
+ 
+## 구현 예시
+- repository(데이터베이스 접근 구현): [user_repository.go](../../../app/infrastructure/repository/user_repository.go) 
+- external(외부 API 클라이언트): [payment_client.go](../../../app/infrastructure/external/payment_client.go)

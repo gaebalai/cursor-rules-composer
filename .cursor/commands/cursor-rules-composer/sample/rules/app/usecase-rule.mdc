@@ -1,0 +1,132 @@
+---
+description: usecase 계층(비즈니스 로직 및 트랜잭션 관리)에 적용하는 규칙
+globs: app/usecase/**/*.go
+alwaysApply: false
+---
+
+# Usecase 계층을 구현할 때 적용하는 규칙
+
+## 개요
+
+Usecase 계층은 애플리케이션의 **비즈니스 로직**을 구현하는 계층입니다.  
+도메인 계층의 객체를 조합·활용하여, **presentation 계층과 domain 계층 사이를 중개**하는 역할을 합니다.  
+또한, **트랜잭션 관리의 핵심 책임**을 갖습니다.
+
+## 구성 요소
+
+1. **유스케이스(Usecase)** (`*_usecase/`)
+   - 특정 비즈니스 유스케이스(한 가지 작업 흐름)의 구현
+   - 트랜잭션 경계 정의 및 관리
+   - 입·출력 데이터 변환 (DTO 패턴)
+
+2. **에러 정의** (`error.go`)
+   - Usecase 계층 고유의 에러 정의
+   - 에러 핸들링 방식의 통일
+
+## **상세 구조와 네이밍 규칙**
+ ```
+ usecase/
+    ├── user/                          # 유저 관련 유스케이스
+    │   ├── create_user_usecase.go     # 유저 생성 유스케이스
+    │   ├── get_user_usecase.go        # 유저 조회 유스케이스
+    │   └── dto.go                     # DTO 정의
+    ├── order/                         # 주문 관련 유스케이스
+    │   ├── create_order_usecase.go    # 주문 생성 유스케이스
+    │   └── dto.go                     # DTO 정의
+    └── error.go                       # 공통 에러 정의
+ ```
+   
+## 포인트
+ - 유스케이스는 **단일 책임 원칙(SRP)**을 따르고, 하나의 “작업/오퍼레이션”에 집중한다.
+ - 입력과 출력은 해당 유스케이스에서 명확히 정의된 DTO 타입을 사용한다.
+ - 입력값 검증은 domain 오브젝트로 변환하는 과정(New 등) 안에서 수행한다.
+    - 즉, Usecase 계층에서 DTO → Domain 변환 시, 그 내부에서 유효성 검사를 수행.
+ - 트랜잭션 경계는 Usecase 계층에서 관리한다.
+ - 도메인 계층의 오브젝트를 조합·조작하며 비즈니스 로직을 실행한다.
+ - 의존성은 반드시 생성자(컨스트럭터)를 통해 명시적으로 주입한다.
+ - 출력 변환(도메인 → DTO)은 Usecase 계층의 converter 역할에서 수행한다.
+
+## 구현 규칙
+
+### 1. 기본 구조
+```go
+type ExampleUsecase interface {
+    Execute(ctx context.Context, input InputDTO) (*OutputDTO, error)
+}
+
+type exampleUsecase struct {
+    userRepository domain.UserRepository
+    dbClient       database.Client
+    logger         logger.Logger
+}
+
+func NewExampleUsecase(
+    userRepository domain.UserRepository,
+    dbClient database.Client,
+    logger logger.Logger,
+) ExampleUsecase {
+    return &exampleUsecase{
+        userRepository: userRepository,
+        dbClient:       dbClient,
+        logger:         logger,
+    }
+}
+
+func (uc *exampleUsecase) Execute(ctx context.Context, input InputDTO) (*OutputDTO, error) {
+    // 1. 트랜잭션 시작
+    // 2. 도메인 객체 조작
+    // 3. 리포지토리를 사용한 영속화
+    // 4. DTO로 변환 후 반환
+}
+```
+
+### 2. 네이밍 규칙
+- 인터페이스명: `XxxUsecase`
+- 구현 struct명: `xxxUsecase`(소문자로 시작)
+- 파일명: `xxx_usecase.go`
+- 메서드명: 기본적으로 `Execute`사용
+
+### 3. 트랜잭션 관리
+- 트랜잭션의 시작·커밋(Commit)은 Usecase 계층의 주요 책임이다.
+- 트랜잭션의 경계를 명확히 정의하여, 데이터 일관성을 보장한다.
+- 트랜잭션 롤백(Rollback) 및 복구 처리(Recovery)를 적절히 구현한다.
+
+### 4. 에러 핸들링
+- 트랜잭션 관련 에러를 적절히 처리하고, 필요 시 롤백을 수행한다.
+- 도메인 에러, 인프라 에러, Validation 에러를 구분하여, Usecase 계층에서 상위 계층(presentation)으로 넘기기 좋은 형태로 변환한다.
+
+### 5. 의존성 관리
+- 의존하는 컴포넌트(Repository, DB 클라이언트, Logger 등)는 모두 생성자에서 주입받는다.
+- 순환 의존(Circular Dependency)을 만들지 않도록 주의한다.
+- 도메인 계층에 대한 의존은 인터페이스/추상화 레벨에 머물도록 하고, 인프라 세부 구현(infrastructure)에 직접 의존하지 않는다.
+
+## 안티 패턴
+
+1. **피해야 할 구현**
+   - 도메인 로직을 Usecase 계층에 직접 구현하는 것 (비즈니스 규칙은 Domain 계층의 책임)
+   - presentation 계층에 직접 의존하는 것 (HTTP, gRPC, Framework 관련 타입에 직접 묶이는 것)
+   - 여러 유스케이스 간에 구현이 중복되는 것 (공통 로직은 적절히 분리·재사용할 것)
+   - 트랜잭션 경계를 모호하게 두는 것 (어디까지가 하나의 트랜잭션인지 불명확한 상태)
+
+2. **주의할 점**
+   - 단일 책임 원칙(SRP)을 준수할 것
+   - 유스케이스를 적절한 **입도(그레인)**로 나눌 것
+   - 도메인 계층의 규칙을 위반하지 않도록 설계할 것
+   - 트랜잭션 관리 책임을 다른 계층(presentation, infrastructure 등)으로 넘기지 않을 것
+
+## 테스트 규칙
+
+1. **유닛 테스트**
+   - 외부 의존성(Repository, DB, Logger 등)은 **모크(Mock)**로 대체한다.
+   - 트랜잭션 관리가 의도대로 동작하는지 테스트한다.
+   - 다양한 에러 시나리오(도메인 에러, 인프라 에러)를 포함해 검증한다.
+
+2. **테스트 케이스 작성 기준**
+   - 정상 흐름(성공 케이스)과 비정상 흐름(에러 케이스)을 모두 커버한다.
+   - 트랜잭션 롤백이 올바르게 수행되는지 확인한다.
+   - 트랜잭션 경계가 기대한 대로 유지되는지(중간 실패 시 일관성 유지 등) 테스트한다.
+
+## 구현 예시
+- usecase: [create_user_usecase.go](../../../app/usecase/user/create_user_usecase.go)
+- dto: [dto.go](../../../app/usecase/user/dto.go)
+- error: [error.go](../../../app/usecase/error.go)
